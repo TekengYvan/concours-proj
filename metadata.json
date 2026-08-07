@@ -1,0 +1,11 @@
+{
+  "name": "Prep Concours IA",
+  "description": "Plateforme complète de préparation aux concours (ENAM, IAI, ENS, Police, FMSB, Magistrature) avec simulateur d'oral IA, anciennes épreuves, quiz, flashcards, calendrier, forum et orientation.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
