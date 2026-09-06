@@ -1,131 +1,115 @@
-import React, { useState } from 'react';
-import { MOCK_CONCOURS } from '../data/mockData';
+import React, { useState, useEffect } from 'react';
 import { Concourse } from '../types';
 import {
   Search,
+  Users,
+  Clock,
+  ArrowRight,
+  Star,
+  BookOpen,
   Filter,
   Calendar,
-  Users,
   Award,
-  BookOpen,
-  ArrowRight,
-  Sparkles,
-  Star,
-  Clock,
-  PlayCircle,
-  CheckCircle2,
-  Bookmark,
-  TrendingUp,
-  GraduationCap,
-  Eye,
-  ShieldCheck
+  Sparkles
 } from 'lucide-react';
+import { fetchConcours } from '../services/api';
+import { mapConcours } from '../services/mappers';
+import { EmptyState, ErrorState, LoadingState } from './DataState';
 
 interface CatalogueViewProps {
-  onSelectConcourse: (concourse: Concourse) => void;
+  onSelectConcourse: (conc: Concourse) => void;
   onStartSimulation: () => void;
 }
+
+const CATEGORY_COLORS: Record<string, string> = {
+  blue: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  red: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  amber: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  purple: 'bg-slate-50 text-slate-700 border-slate-200',
+  cyan: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  indigo: 'bg-slate-50 text-slate-700 border-slate-200'
+};
 
 export const CatalogueView: React.FC<CatalogueViewProps> = ({
   onSelectConcourse,
   onStartSimulation,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
+  const [concoursList, setConcoursList] = useState<Concourse[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedLevel, setSelectedLevel] = useState<string>('Tous');
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState('Tous');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const categories = [
-    'Tous',
-    'Administratif',
-    'Ingénierie & Tech',
-    'Militaire & Sécurité',
-    'Santé',
-    'Justice & Droit',
-    'Finances',
-    'Enseignement (ENS)',
-  ];
+  useEffect(() => {
+    async function loadConcours() {
+      try {
+        const list = await fetchConcours();
+        if (Array.isArray(list)) {
+          setConcoursList(list.map(mapConcours));
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Impossible de charger le catalogue.');
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadConcours();
+  }, []);
 
-  const levels = ['Tous', 'Bac', 'Bac+3 (Licence)', 'Bac+5 (Master)'];
+  const categories = ['Tous', ...Array.from(new Set(concoursList.map((c) => c.category)))];
 
-  const filteredConcours = MOCK_CONCOURS.filter((item) => {
-    const matchesCategory =
-      selectedCategory === 'Tous' || item.category === selectedCategory;
+  const filteredConcours = concoursList.filter((conc) => {
     const matchesSearch =
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+      conc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      conc.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = selectedCategory === 'Tous' || conc.category === selectedCategory;
+    return matchesSearch && matchesCategory;
   });
 
-  const toggleSave = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setSavedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
+  if (loading) return <LoadingState label="Chargement du catalogue officiel…" />;
+  if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Udemy-Style Hero Banner */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 relative overflow-hidden shadow-2xl">
-        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-96 h-96 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -mb-12 -ml-12 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-full text-xs font-bold uppercase tracking-wider">
-            <Sparkles className="w-4 h-4 text-purple-400" />
-            Catalogue de Formation & Préparation Concours 2024-2025
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-snug">
-            Apprenez auprès des Correcteurs Officiels & Majors de Promotion
+    <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <BookOpen className="w-6 h-6 text-emerald-600" /> Catalogue des Concours
           </h1>
-
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Parcourez nos cursus complets pour l'<strong>ENAM</strong>, l'<strong>IAI</strong>, l'<strong>ENS</strong>, la <strong>Police</strong> et la <strong>FMSB</strong>. Cours vidéo, annales corrigées, fiches de synthèse et jurys d'oral virtuels.
+          <p className="text-slate-500 text-xs mt-1">
+            Découvrez tous les concours disponibles avec leur programme complet et leurs annales corrigées.
           </p>
-
-          {/* Search bar inside Hero */}
-          <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-            <div className="relative flex-1 w-full">
-              <Search className="w-4 h-4 absolute left-4 top-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher une formation ou un concours (ex: ENAM Cycle A, IAI, FMSB...)..."
-                className="w-full bg-slate-950 border border-slate-700 text-white rounded-2xl pl-11 pr-4 py-3 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none shadow-inner"
-              />
-            </div>
-            <button
-              onClick={onStartSimulation}
-              className="w-full sm:w-auto bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs px-6 py-3 rounded-2xl shadow-lg shadow-purple-600/20 transition-all shrink-0 flex items-center justify-center gap-2"
-            >
-              <PlayCircle className="w-4 h-4" /> Tester l'Oral IA
-            </button>
-          </div>
         </div>
+        <button
+          onClick={onStartSimulation}
+          className="green-gradient text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/20 self-start sm:self-auto"
+        >
+          <Sparkles className="w-4 h-4" /> Tester l'Oral IA
+        </button>
       </div>
 
-      {/* Filter Ribbon bar (Udemy Style) */}
-      <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-300 uppercase tracking-wider">
-            <Filter className="w-4 h-4 text-purple-400" /> Catégories de Concours ({filteredConcours.length})
-          </div>
-          <span className="text-[11px] text-slate-400 font-medium">Affichage des programmes mis à jour 2025</span>
+      {/* Filters Bar */}
+      <div className="pc-card p-4 flex flex-col lg:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Rechercher un concours (ENAM, IAI, Police...)"
+            className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+          />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
-                  : 'bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${selectedCategory === cat ? 'bg-emerald-600 text-white shadow' : 'bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200'}`}
             >
               {cat}
             </button>
@@ -133,111 +117,50 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
         </div>
       </div>
 
-      {/* Course Cards Grid (Udemy Style Layout) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredConcours.map((conc, idx) => {
-          const isSaved = savedIds.includes(conc.id);
-          const mockRating = (4.8 + (idx % 3) * 0.1).toFixed(1);
-          const mockReviews = 450 + idx * 120;
-          const mockDuration = `${24 + idx * 6} heures de cours • 42 modules`;
-
-          return (
-            <div
-              key={conc.id}
-              onClick={() => onSelectConcourse(conc)}
-              className="bg-slate-900 border border-slate-800 hover:border-purple-500/50 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:shadow-2xl hover:shadow-purple-950/20 group cursor-pointer"
-            >
-              <div>
-                {/* Visual Header / Thumbnail simulator */}
-                <div className="relative h-44 bg-slate-950 p-4 flex flex-col justify-between border-b border-slate-800 overflow-hidden">
-                  <div className="absolute inset-0 bg-gradient-to-tr from-slate-950 via-slate-900/80 to-purple-950/30 opacity-90" />
-                  
-                  {/* Top Badges */}
-                  <div className="relative z-10 flex items-center justify-between">
-                    <span className="px-2.5 py-1 bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded-lg text-[10px] font-bold uppercase tracking-wider">
-                      {conc.category}
-                    </span>
-
-                    <button
-                      onClick={(e) => toggleSave(e, conc.id)}
-                      className={`p-2 rounded-xl border transition-all ${
-                        isSaved
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
-                          : 'bg-slate-900/80 border-slate-700 text-slate-400 hover:text-white'
-                      }`}
-                      title="Sauvegarder dans mes favoris"
-                    >
-                      <Bookmark className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Title Preview in Thumbnail */}
-                  <div className="relative z-10">
-                    <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 inline-block mb-1">
-                      BESTSELLER JURY
-                    </span>
-                    <h3 className="text-base font-extrabold text-white leading-snug group-hover:text-purple-300 transition-colors">
-                      {conc.title}
-                    </h3>
-                  </div>
-                </div>
-
-                {/* Course Details Content */}
-                <div className="p-5 space-y-3">
-                  {/* Instructor Tag */}
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <ShieldCheck className="w-4 h-4 text-blue-400" />
-                    <span>Inscrits: <strong className="text-white">{conc.enrolled.toLocaleString()}</strong> candidats</span>
-                  </div>
-
-                  {/* Rating Stars & Student Count */}
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-extrabold text-amber-400">{mockRating}</span>
-                    <div className="flex items-center text-amber-400">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                      ))}
-                    </div>
-                    <span className="text-[11px] text-slate-400">({mockReviews} avis)</span>
-                  </div>
-
-                  <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    {conc.description}
-                  </p>
-
-                  {/* Key Metadata */}
-                  <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-300">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-purple-400" />
-                      <span>{mockDuration}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-blue-400" />
-                      <span>Prochaine épreuve : <strong className="text-white">{conc.nextSession}</strong></span>
-                    </div>
-                  </div>
-                </div>
+      {/* Concours Grid */}
+      {filteredConcours.length === 0 && <EmptyState title="Aucun concours trouvé" description="Aucune fiche officielle ne correspond à vos filtres." />}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {filteredConcours.map((conc) => (
+          <div
+            key={conc.id}
+            onClick={() => onSelectConcourse(conc)}
+            className="cursor-pointer pc-card p-5 flex flex-col justify-between space-y-4 pc-transition"
+          >
+            <div className="space-y-3">
+              <div className="flex justify-between items-start gap-2">
+                <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase ${CATEGORY_COLORS[conc.categoryColor]}`}>
+                  {conc.category}
+                </span>
+                {conc.sourceUrl && <a href={conc.sourceUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="text-[10px] font-bold text-emerald-700 hover:underline">Source officielle</a>}
               </div>
 
-              {/* Card Footer Actions */}
-              <div className="p-5 pt-0">
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-slate-400 block font-medium">Inclus dans :</span>
-                    <span className="text-xs font-bold text-emerald-400">Accès Premium / Gratuit</span>
-                  </div>
+              <h3 className="text-base font-bold text-slate-900 leading-snug">{conc.title}</h3>
+              <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{conc.description}</p>
 
-                  <button
-                    onClick={() => onSelectConcourse(conc)}
-                    className="bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-md shadow-purple-600/20 transition-all"
-                  >
-                    Voir le Cursus <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+              <div className="pt-2 text-xs text-slate-500 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Inscrits : <strong className="text-slate-700">{conc.enrolled.toLocaleString()}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Session : <strong className="text-slate-700">{conc.nextSession}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Award className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Épreuves : <strong className="text-slate-700">{conc.examDate ? new Date(conc.examDate).toLocaleDateString('fr-FR') : 'À confirmer'}</strong></span>
                 </div>
               </div>
             </div>
-          );
-        })}
+
+            <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
+              <span className="text-xs font-bold text-emerald-600">{conc.modulesCount} Modules</span>
+              <span className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all">
+                Consulter <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

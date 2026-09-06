@@ -1,355 +1,115 @@
-import React, { useState } from 'react';
-import { INITIAL_CANDIDATE } from '../data/mockData';
-import { CandidateProfile } from '../types';
+import React, { useEffect, useState } from 'react';
+import { Bell, CheckCircle2, Clock, KeyRound, School, ShieldCheck, User, CreditCard, Camera, BriefcaseBusiness } from 'lucide-react';
+import { changePassword, fetchActivitySummary, fetchProfile, fetchSubscriptions, updateProfile, uploadProfileAvatar } from '../services/api';
+import { ErrorState, LoadingState } from './DataState';
+import { UserRole } from '../types';
 
-export const ProfileView: React.FC = () => {
-  const [candidate, setCandidate] = useState<CandidateProfile>(INITIAL_CANDIDATE);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+interface ProfileViewProps { role?: UserRole; }
 
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+export const ProfileView: React.FC<ProfileViewProps> = ({ role = 'candidat' }) => {
+  const [form, setForm] = useState<any>(null);
+  const [stats, setStats] = useState<any>({});
+  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+
+  useEffect(() => {
+    Promise.all([fetchProfile(), fetchActivitySummary(), fetchSubscriptions()]).then(([user, summary, subscriptionItems]) => {
+      const profile = user.profile || {};
+      setForm({
+        name: `${user.first_name || ''} ${user.last_name || ''}`.trim(), email: user.email || '', phone: profile.phone || '',
+        address: profile.address || '', diploma: profile.diploma || '', university: profile.university || '',
+        targetConcours: profile.target_concours || '', avatarUrl: profile.avatar_url || '',
+        specialty: profile.specialty || '', bio: profile.bio || '', role: user.role || role,
+        emailNotifications: profile.email_notifications !== false, smsNotifications: Boolean(profile.sms_notifications), pushNotifications: profile.push_notifications !== false,
+        memberSince: user.date_joined,
+      });
+      setStats(summary);
+      setSubscriptions(subscriptionItems);
+    }).catch((err) => setError(err.message)).finally(() => setLoading(false));
+  }, []);
+
+  const update = (key: string, value: unknown) => setForm((current: any) => ({ ...current, [key]: value }));
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault(); setError(''); setMessage('');
+    try { await updateProfile(form); window.dispatchEvent(new CustomEvent('prepconcours:profile-updated', { detail: { name: form.name, avatarUrl: form.avatarUrl } })); setMessage('Profil enregistré.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Enregistrement impossible.'); }
   };
 
-  return (
-    <div className="flex-1 overflow-y-auto pt-8 px-4 md:px-8 pb-16 max-w-7xl mx-auto w-full">
-      {/* Page Title */}
-      <div className="mb-8">
-        <h1 className="text-3xl md:text-4xl font-extrabold text-[#181c1e] mb-1">
-          Gestion du Profil
-        </h1>
-        <p className="text-base text-[#43474e]">
-          Gérez vos informations personnelles, votre parcours académique et vos paramètres de sécurité.
-        </p>
-      </div>
+  const savePassword = async (event: React.FormEvent) => {
+    event.preventDefault(); setError(''); setMessage('');
+    try { await changePassword(currentPassword, newPassword); setCurrentPassword(''); setNewPassword(''); setMessage('Mot de passe modifié.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Modification impossible.'); }
+  };
 
-      {saveSuccess && (
-        <div className="mb-6 p-4 bg-[#d5e0f7] text-[#001b3c] rounded-xl font-semibold text-sm flex items-center justify-between border border-[#adc7f7]">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[#38A169]">check_circle</span>
-            <span>Modifications enregistrées avec succès !</span>
-          </div>
+  const uploadAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(''); setMessage(''); setAvatarUploading(true);
+    try {
+      const result = await uploadProfileAvatar(file);
+      setForm((current: any) => ({ ...current, avatarUrl: result.avatarUrl }));
+      window.dispatchEvent(new CustomEvent('prepconcours:profile-updated', { detail: { avatarUrl: result.avatarUrl } }));
+      setMessage('Photo de profil mise à jour.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Envoi de la photo impossible.'); }
+    finally { setAvatarUploading(false); event.target.value = ''; }
+  };
+
+  if (loading || !form) return <LoadingState label="Chargement du profil…" />;
+  const currentSubscription = subscriptions.find((item) => item.status === 'active') || subscriptions.find((item) => item.status === 'pending');
+  const subscriptionStatus: Record<string, string> = { active: 'Active', pending: 'Paiement en attente', cancelled: 'Annulée', failed: 'Échec' };
+
+  return <div className="max-w-6xl mx-auto space-y-7">
+    {error && <ErrorState message={error} />}
+    {message && <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {message}</div>}
+    <header><h1 className="text-3xl font-black flex items-center gap-2">{role === 'enseignant' ? <BriefcaseBusiness className="w-7 h-7 text-emerald-600" /> : <User className="w-7 h-7 text-emerald-600" />} {role === 'enseignant' ? 'Profil enseignant' : role === 'admin' ? 'Profil administrateur' : 'Mon profil candidat'}</h1><p className="text-sm text-slate-500 mt-1">{role === 'enseignant' ? 'Présentez votre identité professionnelle et votre spécialité aux candidats.' : 'Gérez vos informations personnelles et votre parcours académique.'}</p></header>
+
+    <div className="grid lg:grid-cols-[300px_1fr] gap-6">
+      <aside className="space-y-5">
+        <div className="pc-card p-6 text-center">
+          <div className="relative w-28 h-28 mx-auto">{form.avatarUrl ? <img src={form.avatarUrl} alt="Avatar" className="w-28 h-28 rounded-full object-cover border-4 border-slate-100" /> : <div className="w-28 h-28 rounded-full bg-emerald-100 text-emerald-700 grid place-items-center text-3xl font-black">{form.name?.charAt(0) || '?'}</div>}<label className="absolute -bottom-1 -right-1 w-10 h-10 rounded-full bg-emerald-600 text-white grid place-items-center border-4 border-white cursor-pointer shadow" title="Changer la photo"><Camera className="w-4 h-4" /><input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadAvatar} disabled={avatarUploading} className="hidden" /></label></div>
+          <p className="text-[9px] text-slate-400 mt-2">{avatarUploading ? 'Envoi en cours…' : 'JPEG, PNG ou WebP • 2 Mo max.'}</p>
+          <h2 className="font-bold text-lg mt-4">{form.name || 'Nom non renseigné'}</h2>
+          <p className="text-xs text-slate-500 mt-1">Membre depuis {form.memberSince ? new Date(form.memberSince).toLocaleDateString('fr-FR') : '—'}</p>
         </div>
-      )}
+        {role === 'candidat' && <div className="grid grid-cols-2 gap-3">
+          <div className="pc-card p-4 text-center"><School className="w-6 h-6 text-emerald-600 mx-auto" /><div className="text-xl font-black mt-2">{stats.completedCourses || 0}</div><div className="text-[10px] text-slate-500">Cours terminés</div></div>
+          <div className="pc-card p-4 text-center"><Clock className="w-6 h-6 text-emerald-600 mx-auto" /><div className="text-xl font-black mt-2">{stats.studyHours ?? stats.simulationHours ?? 0}h</div><div className="text-[10px] text-slate-500">Travail actif</div></div>
+        </div>}
+        {role === 'candidat' && <div className="pc-card p-5 border-emerald-200">
+          <div className="flex items-center gap-2 text-xs font-black text-slate-800"><CreditCard className="w-4 h-4 text-emerald-600" /> Mon abonnement</div>
+          {currentSubscription ? <div className="mt-4"><div className="flex items-start justify-between gap-2"><div><div className="text-lg font-black">{currentSubscription.plan_data?.name || currentSubscription.plan_title}</div><div className="text-xs text-slate-500 mt-1">{currentSubscription.plan_data?.price || 'Tarif non renseigné'} {currentSubscription.plan_data?.period && `• ${currentSubscription.plan_data.period}`}</div></div><span className={`text-[9px] font-bold px-2 py-1 rounded-full ${currentSubscription.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{subscriptionStatus[currentSubscription.status] || currentSubscription.status}</span></div><p className="text-[10px] text-slate-500 mt-3">Sélectionnée le {new Date(currentSubscription.created_at).toLocaleDateString('fr-FR')}</p></div> : <p className="text-xs text-slate-500 mt-3">Aucune formule active sur ce compte.</p>}
+        </div>}
+      </aside>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        {/* Left Column: Profile Card & Stats Bento */}
-        <div className="xl:col-span-1 flex flex-col gap-8">
-          {/* Profile Header Card */}
-          <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] border border-[#e0e3e5] p-6 flex flex-col items-center text-center">
-            <div className="relative mb-4 group">
-              <img
-                className="w-32 h-32 rounded-full object-cover border-4 border-[#f1f4f6] shadow-sm"
-                alt={candidate.name}
-                src={candidate.avatarUrl}
-              />
-              <button
-                onClick={() => alert("Changement d'avatar candidat.")}
-                className="absolute bottom-0 right-0 p-2 bg-[#002045] text-white rounded-full shadow-md hover:bg-[#1a365d] transition-transform group-hover:scale-110 cursor-pointer"
-                title="Modifier la photo"
-              >
-                <span className="material-symbols-outlined text-sm">edit</span>
-              </button>
-            </div>
-
-            <h2 className="text-xl font-bold text-[#181c1e] mb-1">
-              {candidate.name}
-            </h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d6e3ff] text-[#001b3c] text-xs font-semibold mb-3">
-              <span className="w-2 h-2 rounded-full bg-[#38A169]"></span>
-              {candidate.activePrep}
-            </span>
-            <p className="text-xs text-[#43474e]">
-              Membre depuis {candidate.memberSince}
-            </p>
+      <main className="space-y-6">
+        <form onSubmit={save} className="pc-card p-6 space-y-5">
+          <h2 className="font-bold border-b pb-3">{role === 'enseignant' ? 'Identité professionnelle' : role === 'admin' ? 'Informations administrateur' : 'Informations personnelles et académiques'}</h2>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {(role === 'enseignant'
+              ? [['name','Nom professionnel','text'],['email','E-mail professionnel','email'],['phone','Téléphone','tel'],['address','Adresse','text'],['specialty','Spécialité enseignée','text'],['university','Établissement / institution','text']]
+              : role === 'admin'
+                ? [['name','Nom complet','text'],['email','E-mail administrateur','email'],['phone','Téléphone','tel'],['address','Adresse','text']]
+                : [['name','Nom complet','text'],['email','E-mail','email'],['phone','Téléphone','tel'],['address','Adresse','text'],['diploma','Diplôme','text'],['university','Établissement','text'],['targetConcours','Concours visé','text']]
+            ).map(([key,label,type]) => <label key={key} className="text-xs font-semibold text-slate-600">{label}<input type={type} value={form[key] || ''} onChange={(event) => update(key, event.target.value)} className="block w-full mt-1.5 bg-slate-50 border rounded-xl px-3 py-2.5 text-xs font-normal" /></label>)}
           </div>
+          {role !== 'candidat' && <label className="block text-xs font-semibold text-slate-600">Présentation professionnelle<textarea rows={5} value={form.bio || ''} onChange={(event) => update('bio', event.target.value)} placeholder={role === 'enseignant' ? 'Décrivez votre expérience, vos matières et votre méthode pédagogique.' : 'Informations utiles sur votre fonction.'} className="block w-full mt-1.5 bg-slate-50 border rounded-xl px-3 py-2.5 text-xs font-normal" /></label>}
+          <div className="border-t pt-4"><h3 className="text-sm font-bold flex items-center gap-2 mb-3"><Bell className="w-4 h-4 text-emerald-600" /> Notifications</h3><div className="space-y-2">{[['emailNotifications','E-mail'],['smsNotifications','SMS'],['pushNotifications','Notifications navigateur']].map(([key,label]) => <label key={key} className="flex items-center gap-3 text-xs"><input type="checkbox" checked={Boolean(form[key])} onChange={(event) => update(key, event.target.checked)} /> {label}</label>)}</div></div>
+          <button className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Enregistrer le profil</button>
+        </form>
 
-          {/* Stats Bento */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] p-4 flex flex-col justify-center items-center text-center border border-[#f1f4f6]">
-              <span className="material-symbols-outlined text-[#002045] mb-2 text-3xl">
-                school
-              </span>
-              <span className="text-2xl font-bold text-[#181c1e]">
-                {candidate.stats.completedCourses}
-              </span>
-              <span className="text-xs font-semibold text-[#43474e]">
-                Cours terminés
-              </span>
-            </div>
-
-            <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] p-4 flex flex-col justify-center items-center text-center border border-[#f1f4f6]">
-              <span className="material-symbols-outlined text-[#38A169] mb-2 text-3xl">
-                done_all
-              </span>
-              <span className="text-2xl font-bold text-[#181c1e]">
-                {candidate.stats.averageScore}%
-              </span>
-              <span className="text-xs font-semibold text-[#43474e]">
-                Score moyen
-              </span>
-            </div>
-
-            <div className="col-span-2 bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] p-4 flex items-center justify-between border border-[#f1f4f6]">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-[#d8e3fa] rounded-lg text-[#111c2c]">
-                  <span className="material-symbols-outlined text-xl">
-                    schedule
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xl font-bold text-[#181c1e] leading-tight">
-                    {candidate.stats.simulationHours}h
-                  </span>
-                  <span className="text-xs font-semibold text-[#43474e]">
-                    Simulations d'entretien oral
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Forms & Settings */}
-        <div className="xl:col-span-2 flex flex-col gap-8">
-          {/* Personal Info Form */}
-          <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] border border-[#e0e3e5] p-6 md:p-8">
-            <h3 className="text-lg font-bold text-[#181c1e] mb-6 border-b border-[#f1f4f6] pb-4 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#002045]">
-                person
-              </span>
-              Informations Personnelles
-            </h3>
-
-            <form onSubmit={handleFormSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Nom complet
-                </label>
-                <input
-                  type="text"
-                  value={candidate.name}
-                  onChange={(e) => setCandidate({ ...candidate, name: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={candidate.email}
-                  onChange={(e) => setCandidate({ ...candidate, email: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Téléphone
-                </label>
-                <input
-                  type="tel"
-                  value={candidate.phone}
-                  onChange={(e) => setCandidate({ ...candidate, phone: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Adresse
-                </label>
-                <input
-                  type="text"
-                  value={candidate.address}
-                  onChange={(e) => setCandidate({ ...candidate, address: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-
-              <div className="col-span-1 md:col-span-2 flex justify-end mt-2">
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 bg-[#002045] text-white rounded-lg text-xs font-bold hover:bg-[#1a365d] transition-colors cursor-pointer"
-                >
-                  Sauvegarder les modifications
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Academic Journey */}
-          <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] border border-[#e0e3e5] p-6 md:p-8">
-            <h3 className="text-lg font-bold text-[#181c1e] mb-6 border-b border-[#f1f4f6] pb-4 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#002045]">
-                history_edu
-              </span>
-              Parcours Académique
-            </h3>
-
-            <form onSubmit={handleFormSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="flex flex-col gap-1.5 md:col-span-2">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Diplôme actuel
-                </label>
-                <select
-                  value={candidate.diploma}
-                  onChange={(e) => setCandidate({ ...candidate, diploma: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                >
-                  <option value="Master en Droit Public">Master en Droit Public</option>
-                  <option value="Licence en Sciences Politiques">Licence en Sciences Politiques</option>
-                  <option value="Master en Économie et Gestion">Master en Économie et Gestion</option>
-                  <option value="Doctorat en Médecine">Doctorat en Médecine / Santé</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Université d'origine
-                </label>
-                <input
-                  type="text"
-                  value={candidate.university}
-                  onChange={(e) => setCandidate({ ...candidate, university: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[#43474e]">
-                  Concours visés
-                </label>
-                <input
-                  type="text"
-                  value={candidate.targetConcours}
-                  onChange={(e) => setCandidate({ ...candidate, targetConcours: e.target.value })}
-                  className="w-full px-4 py-2 bg-white border border-[#c4c6cf] rounded-lg text-sm focus:border-[#002045] focus:ring-1 focus:ring-[#002045] outline-none"
-                />
-              </div>
-            </form>
-          </div>
-
-          {/* Preferences & Security */}
-          <div className="bg-white rounded-xl shadow-[0px_4px_12px_rgba(26,54,93,0.05)] border border-[#e0e3e5] p-6 md:p-8">
-            <h3 className="text-lg font-bold text-[#181c1e] mb-6 border-b border-[#f1f4f6] pb-4 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#002045]">
-                security
-              </span>
-              Préférences et Sécurité
-            </h3>
-
-            <div className="space-y-6">
-              {/* Password */}
-              <div className="flex items-center justify-between pb-6 border-b border-[#f1f4f6]">
-                <div>
-                  <h4 className="text-sm font-semibold text-[#181c1e] mb-0.5">
-                    Mot de passe
-                  </h4>
-                  <p className="text-xs text-[#43474e]">
-                    Dernière modification il y a 3 mois
-                  </p>
-                </div>
-                <button
-                  onClick={() => alert("Un email de réinitialisation vous a été envoyé.")}
-                  className="px-4 py-2 border border-[#c4c6cf] text-[#43474e] rounded-lg text-xs font-semibold hover:bg-[#f1f4f6] transition-colors cursor-pointer"
-                >
-                  Modifier
-                </button>
-              </div>
-
-              {/* 2FA */}
-              <div className="flex items-center justify-between pb-6 border-b border-[#f1f4f6]">
-                <div>
-                  <h4 className="text-sm font-semibold text-[#181c1e] mb-0.5">
-                    Authentification à deux facteurs (2FA)
-                  </h4>
-                  <p className="text-xs text-[#43474e]">
-                    Sécurisez votre compte avec une étape supplémentaire.
-                  </p>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={candidate.security.twoFactorEnabled}
-                    onChange={(e) =>
-                      setCandidate({
-                        ...candidate,
-                        security: { ...candidate.security, twoFactorEnabled: e.target.checked },
-                      })
-                    }
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-[#e0e3e5] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#002045]"></div>
-                </label>
-              </div>
-
-              {/* Notifications */}
-              <div>
-                <h4 className="text-sm font-semibold text-[#181c1e] mb-4">
-                  Préférences de notifications
-                </h4>
-                <div className="space-y-3">
-                  <label className="flex items-center gap-3 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={candidate.security.emailNotifications}
-                      onChange={(e) =>
-                        setCandidate({
-                          ...candidate,
-                          security: { ...candidate.security, emailNotifications: e.target.checked },
-                        })
-                      }
-                      className="w-4 h-4 text-[#002045] border-[#c4c6cf] rounded"
-                    />
-                    <span className="text-xs text-[#181c1e] group-hover:text-[#002045]">
-                      Notifications par Email (Rappels de cours, actualités)
-                    </span>
-                  </label>
-
-                  <label className="flex items-center gap-3 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={candidate.security.smsNotifications}
-                      onChange={(e) =>
-                        setCandidate({
-                          ...candidate,
-                          security: { ...candidate.security, smsNotifications: e.target.checked },
-                        })
-                      }
-                      className="w-4 h-4 text-[#002045] border-[#c4c6cf] rounded"
-                    />
-                    <span className="text-xs text-[#181c1e] group-hover:text-[#002045]">
-                      Notifications SMS (Alertes concours, changements de planning)
-                    </span>
-                  </label>
-
-                  <label className="flex items-center gap-3 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={candidate.security.pushNotifications}
-                      onChange={(e) =>
-                        setCandidate({
-                          ...candidate,
-                          security: { ...candidate.security, pushNotifications: e.target.checked },
-                        })
-                      }
-                      className="w-4 h-4 text-[#002045] border-[#c4c6cf] rounded"
-                    />
-                    <span className="text-xs text-[#181c1e] group-hover:text-[#002045]">
-                      Notifications Push (Messages importants, échéances)
-                    </span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+        <form onSubmit={savePassword} className="pc-card p-6 space-y-4">
+          <h2 className="font-bold flex items-center gap-2"><KeyRound className="w-4 h-4 text-emerald-600" /> Modifier le mot de passe</h2>
+          <div className="grid sm:grid-cols-2 gap-4"><input required type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Mot de passe actuel" className="bg-slate-50 border rounded-xl px-3 py-2.5 text-xs" /><input required minLength={10} type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Nouveau mot de passe (10 caractères min.)" className="bg-slate-50 border rounded-xl px-3 py-2.5 text-xs" /></div>
+          <button className="px-5 py-2.5 rounded-xl border border-emerald-200 text-emerald-700 text-xs font-bold">Mettre à jour</button>
+          <p className="text-[10px] text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> La 2FA n’est pas présentée comme active tant qu’un fournisseur OTP n’est pas configuré.</p>
+        </form>
+      </main>
     </div>
-  );
+  </div>;
 };
